@@ -957,6 +957,15 @@
                     pilih Galeri/Foto atau Kamera jika pilihan tersebut tersedia.
                 </small>
 
+                <div id="ocrStatus" style="display:none; margin-top:12px; padding:12px; border-radius:10px; background:#eef8ff; color:#145a8d; font-size:13px; line-height:1.5;" aria-live="polite"></div>
+                <button type="button" id="btnBacaKTP" style="display:none; width:100%; margin-top:10px; padding:12px; border:0; border-radius:10px; background:#0f8bce; color:#fff; font-weight:700; cursor:pointer;">
+                    🔎 BACA ULANG DATA KTP
+                </button>
+                <small style="display:block; margin-top:8px; color:#64748b; line-height:1.5;">
+                    Sistem akan mencoba membaca Nama, NIK, dan Alamat secara otomatis setelah foto dipilih.
+                    Periksa kembali hasil pembacaan sebelum menyimpan.
+                </small>
+
 
                 <div
                     class="preview"
@@ -1005,6 +1014,9 @@
     </div>
 
 
+
+    <!-- Library OCR untuk membaca tulisan pada foto KTP -->
+    <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
 
     <script type="module">
 
@@ -1121,6 +1133,10 @@
                 "btnProses"
             );
 
+        const ocrStatus = document.getElementById("ocrStatus");
+        const btnBacaKTP = document.getElementById("btnBacaKTP");
+        let ocrSedangBerjalan = false;
+
 
 
         /* =============================
@@ -1165,76 +1181,147 @@
            PREVIEW FOTO KTP
         ============================= */
 
-        imageInput.addEventListener(
-            "change",
-            function () {
+        imageInput.addEventListener("change", async function () {
+            const file = this.files[0];
 
-                const file =
-                    this.files[0];
-
-
-                if (!file) {
-
-                    preview.src = "";
-
-                    previewContainer.style.display =
-                        "none";
-
-                    return;
-
-                }
-
-
-                if (
-                    !file.type.startsWith(
-                        "image/"
-                    )
-                ) {
-
-                    alert(
-                        "File yang dipilih harus berupa gambar!"
-                    );
-
-
-                    this.value = "";
-
-
-                    preview.src = "";
-
-
-                    previewContainer.style.display =
-                        "none";
-
-
-                    return;
-
-                }
-
-
-                const reader =
-                    new FileReader();
-
-
-                reader.onload =
-                    function (event) {
-
-                        preview.src =
-                            event.target.result;
-
-
-                        previewContainer.style.display =
-                            "block";
-
-                    };
-
-
-                reader.readAsDataURL(
-                    file
-                );
-
+            if (!file) {
+                preview.src = "";
+                previewContainer.style.display = "none";
+                ocrStatus.style.display = "none";
+                btnBacaKTP.style.display = "none";
+                return;
             }
-        );
 
+            if (!file.type.startsWith("image/")) {
+                alert("File yang dipilih harus berupa gambar!");
+                this.value = "";
+                preview.src = "";
+                previewContainer.style.display = "none";
+                ocrStatus.style.display = "none";
+                btnBacaKTP.style.display = "none";
+                return;
+            }
+
+            const reader = new FileReader();
+            reader.onload = function (event) {
+                preview.src = event.target.result;
+                previewContainer.style.display = "block";
+            };
+            reader.readAsDataURL(file);
+
+            // Pembacaan otomatis berjalan setelah foto kamera/galeri dipilih.
+            await bacaDataKTP(file);
+        });
+
+        btnBacaKTP.addEventListener("click", async function () {
+            const file = imageInput.files[0];
+            if (file) await bacaDataKTP(file);
+        });
+
+        function tampilkanStatusOCR(pesan, berhasil = false) {
+            ocrStatus.style.display = "block";
+            ocrStatus.style.background = berhasil ? "#eafaf0" : "#eef8ff";
+            ocrStatus.style.color = berhasil ? "#176b36" : "#145a8d";
+            ocrStatus.textContent = pesan;
+        }
+
+        function ekstrakDataKTP(teksOCR) {
+            const lines = (teksOCR || "")
+                .replace(/\r/g, "\n")
+                .replace(/[：]/g, ":")
+                .split("\n")
+                .map(line => line.replace(/[|]/g, "I").replace(/\s+/g, " ").trim())
+                .filter(Boolean);
+
+            // Cari 16 digit berurutan untuk NIK.
+            const nikMatch = (teksOCR || "").match(/(?:\d[\s.-]*){16}/);
+            const nik = nikMatch ? nikMatch[0].replace(/\D/g, "").slice(0, 16) : "";
+
+            function ambilNilai(labelPattern, stopPattern) {
+                for (let i = 0; i < lines.length; i++) {
+                    const line = lines[i];
+                    const match = line.match(labelPattern);
+                    if (!match) continue;
+
+                    let value = line.slice(match.index + match[0].length)
+                        .replace(/^[:;,.\-\s]+/, "").trim();
+
+                    if (!value && lines[i + 1] && !stopPattern.test(lines[i + 1])) {
+                        value = lines[i + 1];
+                    }
+                    if (value) {
+                        value = value.split(stopPattern)[0].trim();
+                        return value.replace(/^[:;,.\-\s]+/, "").trim();
+                    }
+                }
+                return "";
+            }
+
+            const nama = ambilNilai(
+                /\bNAMA\b\s*:?/i,
+                /\b(?:TEMPAT|TGL|LAHIR|JENIS|KELAMIN|ALAMAT|AGAMA|STATUS|PEKERJAAN|KEWARGANEGARAAN|BERLAKU)\b/i
+            );
+            const alamat = ambilNilai(
+                /\bALAMAT\b\s*:?/i,
+                /\b(?:RT\s*\/\s*RW|KEL(?:\s*\/\s*DESA)?|DESA|KELURAHAN|KECAMATAN|AGAMA|STATUS|PEKERJAAN|KEWARGANEGARAAN|BERLAKU)\b/i
+            );
+
+            return { nama, nik, alamat };
+        }
+
+        async function bacaDataKTP(file) {
+            if (ocrSedangBerjalan) return;
+            if (!window.Tesseract) {
+                btnBacaKTP.style.display = "block";
+                tampilkanStatusOCR("Library pembaca KTP belum termuat. Periksa koneksi internet, lalu tekan BACA ULANG DATA KTP.");
+                return;
+            }
+
+            ocrSedangBerjalan = true;
+            btnBacaKTP.style.display = "block";
+            btnBacaKTP.disabled = true;
+            btnBacaKTP.textContent = "⏳ SEDANG MEMBACA KTP...";
+            tampilkanStatusOCR("⏳ Sedang membaca tulisan pada foto KTP. Mohon tunggu...");
+
+            try {
+                const result = await window.Tesseract.recognize(file, "ind+eng", {
+                    logger: info => {
+                        if (info.status === "recognizing text" && typeof info.progress === "number") {
+                            tampilkanStatusOCR("⏳ Membaca tulisan KTP: " + Math.round(info.progress * 100) + "%");
+                        }
+                    }
+                });
+
+                const data = ekstrakDataKTP(result.data.text);
+                const terisi = [];
+
+                if (data.nama) {
+                    namaInput.value = data.nama;
+                    terisi.push("Nama");
+                }
+                if (data.nik && data.nik.length === 16) {
+                    nikInput.value = data.nik;
+                    terisi.push("NIK");
+                }
+                if (data.alamat) {
+                    alamatKTPInput.value = data.alamat;
+                    terisi.push("Alamat KTP");
+                }
+
+                if (terisi.length) {
+                    tampilkanStatusOCR("✓ Berhasil membaca: " + terisi.join(", ") + ". Mohon periksa dan koreksi hasilnya sebelum menyimpan.", true);
+                } else {
+                    tampilkanStatusOCR("Data belum terbaca dengan jelas. Coba foto ulang dengan posisi tegak, fokus, terang, tidak silau, dan seluruh KTP terlihat. Kolom tetap dapat diisi manual.");
+                }
+            } catch (error) {
+                console.error("OCR KTP error:", error);
+                tampilkanStatusOCR("Pembacaan otomatis gagal: " + (error.message || "kesalahan tidak diketahui") + ". Periksa koneksi internet atau isi data secara manual.");
+            } finally {
+                ocrSedangBerjalan = false;
+                btnBacaKTP.disabled = false;
+                btnBacaKTP.textContent = "🔎 BACA ULANG DATA KTP";
+            }
+        }
 
 
         /* =============================
