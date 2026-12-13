@@ -489,7 +489,8 @@
             font-size: 14px;
         }
 
-        input {
+        input,
+        select {
             width: 100%;
 
             height: 50px;
@@ -520,12 +521,14 @@
                 0.2s;
         }
 
-        input:hover {
+        input:hover,
+        select:hover {
             border-color:
                 #cbd5e1;
         }
 
-        input:focus {
+        input:focus,
+        select:focus {
             background:
                 white;
 
@@ -545,6 +548,12 @@
         input::placeholder {
             color:
                 #94a3b8;
+        }
+
+        select {
+            padding: 0 15px 0 44px;
+            cursor: pointer;
+            appearance: auto;
         }
 
         input[type="date"] {
@@ -1431,6 +1440,27 @@
                     </div>
 
 
+                    <!-- TYPE KENDARAAN -->
+                    <div class="form-group">
+
+                        <label for="type">
+                            <i class="fa-solid fa-list"></i>
+                            Type Kendaraan
+                            <span class="required">*</span>
+                        </label>
+
+                        <div class="input-wrapper">
+                            <i class="fa-solid fa-list"></i>
+                            <select id="type" required>
+                                <option value="">-- Pilih Type Kendaraan --</option>
+                                <option value="Regular">Regular</option>
+                                <option value="RTR">RTR</option>
+                            </select>
+                        </div>
+
+                    </div>
+
+
                     <!-- PLAT -->
 
                     <div class="form-group">
@@ -1921,6 +1951,21 @@
 
                         </div>
 
+                        <div class="summary-item">
+
+                            <div class="summary-label">
+                                Type
+                            </div>
+
+                            <div
+                                class="summary-value"
+                                id="summaryType"
+                            >
+                                -
+                            </div>
+
+                        </div>
+
                     </div>
 
 
@@ -2063,6 +2108,11 @@
                 "nama"
             );
 
+        const typeInput =
+            document.getElementById(
+                "type"
+            );
+
         const platInput =
             document.getElementById(
                 "plat"
@@ -2153,6 +2203,11 @@
                 "summaryPlat"
             );
 
+        const summaryType =
+            document.getElementById(
+                "summaryType"
+            );
+
 
         /* =========================================================
            FILE TERPILIH
@@ -2195,11 +2250,21 @@
                 ||
                 "-";
 
+            summaryType.textContent =
+                typeInput.value
+                ||
+                "-";
+
         }
 
 
         namaInput.addEventListener(
             "input",
+            updateSummary
+        );
+
+        typeInput.addEventListener(
+            "change",
             updateSummary
         );
 
@@ -2450,6 +2515,9 @@
             const nama =
                 namaInput.value.trim();
 
+            const type =
+                typeInput.value;
+
             const plat =
                 platInput.value.trim();
 
@@ -2488,6 +2556,23 @@
                 );
 
                 namaInput.focus();
+
+                return;
+
+            }
+
+
+            /* =====================================================
+               VALIDASI TYPE
+            ====================================================== */
+
+            if (!type) {
+
+                alert(
+                    "Type kendaraan wajib dipilih!"
+                );
+
+                typeInput.focus();
 
                 return;
 
@@ -2653,6 +2738,9 @@
                     nama:
                         nama,
 
+                    type:
+                        type,
+
                     plat:
                         plat,
 
@@ -2698,6 +2786,9 @@
 
                     nama:
                         nama,
+
+                    type:
+                        type,
 
                     plat:
                         plat,
@@ -2815,6 +2906,9 @@
         function resetForm() {
 
             namaInput.value =
+                "";
+
+            typeInput.value =
                 "";
 
             platInput.value =
