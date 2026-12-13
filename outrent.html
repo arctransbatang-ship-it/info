@@ -720,6 +720,25 @@ input[readonly]{
     font-size:11px;
 }
 
+/* STATUS UNIT DARI unit/{ID}/status */
+.unit-option-status{
+    display:inline-flex;
+    align-items:center;
+    gap:6px;
+    margin-top:9px;
+    padding:5px 10px;
+    border-radius:999px;
+    background:#dbeafe;
+    color:#1d4ed8;
+    font-size:11px;
+    font-weight:800;
+    letter-spacing:.3px;
+}
+.unit-option-status.status-empty{
+    background:#f1f5f9;
+    color:#64748b;
+}
+
 .unit-empty,
 .unit-loading{
 
@@ -2543,6 +2562,10 @@ const loadingText =
 
 let daftarUnit = {};
 
+/* Data master dari Firebase node unit/{ID}.
+   Field STATUS yang ditampilkan diambil khusus dari unit/{ID}/status. */
+let dataUnitMaster = {};
+
 let daftarCustomer = {};
 
 
@@ -2788,11 +2811,17 @@ function tampilkanUnit(keyword=""){
                     String(unit?.nama || "")
                     .toLowerCase();
 
+                /* Status resmi diambil dari Firebase: unit/{ID}/status */
+                const statusText =
+                    String(unit?.status ?? "")
+                    .toLowerCase();
+
                 return (
                     !teksAsli ||
                     idText.includes(teks) ||
                     platText.includes(teks) ||
-                    namaText.includes(teksAsli)
+                    namaText.includes(teksAsli) ||
+                    statusText.includes(teksAsli)
                 );
             }
         );
@@ -2846,6 +2875,11 @@ function tampilkanUnit(keyword=""){
 
                 <div class="unit-option-id">
                     ID Unit: ${escapeHTML(id)}
+                </div>
+
+                <div class="unit-option-status ${unit?.status ? "" : "status-empty"}">
+                    <i class="fa-solid fa-tag"></i>
+                    STATUS: ${escapeHTML(unit?.status ?? "BELUM DIISI")}
                 </div>
 
             `;
@@ -3024,6 +3058,35 @@ document.addEventListener(
 
 
 /* =========================================================
+   LOAD MASTER UNIT (SUMBER STATUS YANG BENAR)
+   Firebase: unit/{ID_PLAT}/status
+   Contoh: unit/AB_1256_SV/status = "A3"
+========================================================= */
+const masterUnitRef = ref(db, "unit");
+
+onValue(
+    masterUnitRef,
+    function(snapshot){
+        dataUnitMaster = snapshot.val() || {};
+
+        /* Perbarui status pada unit READY yang sudah ter-load. */
+        Object.keys(daftarUnit).forEach(function(id){
+            const master = dataUnitMaster[id] || {};
+            daftarUnit[id].status = master.status ?? "";
+        });
+
+        /* Jika dropdown sedang terbuka, render ulang agar status terbaru tampil. */
+        if(unitDropdown.classList.contains("show")){
+            tampilkanUnit(searchUnit.value || "");
+        }
+    },
+    function(error){
+        console.error("Gagal memuat status dari node unit:", error);
+    }
+);
+
+
+/* =========================================================
    LOAD READY
 ========================================================= */
 
@@ -3054,8 +3117,13 @@ onValue(
                 const normalizedId =
                     normalisasiPlat(firebaseId);
 
+                const masterUnit =
+                    dataUnitMaster[normalizedId] || {};
+
                 daftarUnit[normalizedId] = {
                     ...(unit || {}),
+                    /* Status selalu berasal dari node unit, bukan node ready. */
+                    status: masterUnit.status ?? "",
                     _firebaseId: normalizedId
                 };
             }
@@ -3063,7 +3131,7 @@ onValue(
 
 
         searchUnit.placeholder =
-            "🔍 Cari plat, ID unit, atau nama kendaraan...";
+            "🔍 Cari plat, ID, nama kendaraan, atau status...";
 
 
         if(
