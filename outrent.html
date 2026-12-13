@@ -720,6 +720,82 @@ input[readonly]{
     font-size:11px;
 }
 
+/* CUSTOMER AUTOCOMPLETE */
+.customer-search-group{
+    grid-column:1 / -1;
+}
+.customer-search-wrapper{
+    position:relative;
+    width:100%;
+}
+.customer-search-wrapper input{
+    width:100%;
+    padding-right:48px;
+}
+.clear-customer-btn{
+    position:absolute;
+    right:8px;
+    top:50%;
+    transform:translateY(-50%);
+    width:32px;
+    height:32px;
+    border:1px solid #e2e8f0;
+    border-radius:9px;
+    background:#fff;
+    color:#64748b;
+    cursor:pointer;
+}
+.clear-customer-btn:hover{
+    background:#fef2f2;
+    color:#dc2626;
+    border-color:#fecaca;
+}
+.customer-search-hint{
+    display:block;
+    margin-top:7px;
+    color:#64748b;
+    font-size:11px;
+}
+.customer-dropdown{
+    position:absolute;
+    z-index:10000;
+    top:calc(100% + 7px);
+    left:0;
+    right:0;
+    display:none;
+    max-height:300px;
+    overflow-y:auto;
+    background:#fff;
+    border:1px solid var(--border);
+    border-radius:13px;
+    box-shadow:0 18px 45px rgba(15,23,42,.18);
+}
+.customer-dropdown.show{display:block;}
+.customer-option{
+    padding:12px 15px;
+    border-bottom:1px solid #eef2f7;
+    cursor:pointer;
+    transition:.15s;
+}
+.customer-option:last-child{border-bottom:0;}
+.customer-option:hover{background:#eff6ff;}
+.customer-option-name{
+    color:#1e293b;
+    font-size:14px;
+    font-weight:800;
+}
+.customer-option-detail{
+    margin-top:4px;
+    color:#64748b;
+    font-size:11px;
+}
+.customer-empty{
+    padding:16px;
+    color:#64748b;
+    text-align:center;
+    font-size:13px;
+}
+
 /* STATUS UNIT DARI unit/{ID}/status */
 .unit-option-status{
     display:inline-flex;
@@ -1754,37 +1830,53 @@ input[type="file"]::file-selector-button{
             <div class="form-grid">
 
 
-                <div class="form-group">
-
+                <!-- PENCARIAN CUSTOMER OTOMATIS -->
+                <div class="form-group customer-search-group">
                     <label>
-                        ID Customer
+                        Cari Customer
                         <span class="required">*</span>
                     </label>
 
-                    <select id="idcustomer">
-
-                        <option value="">
-                            Memuat data customer...
-                        </option>
-
-                    </select>
-
+                    <div class="customer-search-wrapper">
+                        <input
+                            type="text"
+                            id="searchCustomer"
+                            placeholder="Ketik nama, ID, NIK, atau nomor HP customer..."
+                            autocomplete="off"
+                        >
+                        <button
+                            type="button"
+                            id="clearCustomer"
+                            class="clear-customer-btn"
+                            title="Hapus pilihan customer"
+                        >
+                            <i class="fa-solid fa-xmark"></i>
+                        </button>
+                        <div id="customerDropdown" class="customer-dropdown"></div>
+                    </div>
+                    <small class="customer-search-hint">Pilih salah satu hasil pencarian agar ID dan nama terisi otomatis.</small>
                 </div>
 
+                <div class="form-group">
+                    <label>ID Customer</label>
+                    <input
+                        type="text"
+                        id="idcustomerDisplay"
+                        readonly
+                        placeholder="ID customer otomatis setelah dipilih"
+                    >
+                    <!-- Nilai key Firebase tetap dipakai oleh proses simpan transaksi -->
+                    <input type="hidden" id="idcustomer" value="">
+                </div>
 
                 <div class="form-group">
-
-                    <label>
-                        Nama Customer
-                    </label>
-
+                    <label>Nama Customer</label>
                     <input
                         type="text"
                         id="customer"
                         readonly
-                        placeholder="Nama customer otomatis"
+                        placeholder="Nama customer otomatis setelah dipilih"
                     >
-
                 </div>
 
 
@@ -2458,6 +2550,18 @@ const namaInput =
 
 const idCustomerInput =
     document.getElementById("idcustomer");
+
+const idCustomerDisplay =
+    document.getElementById("idcustomerDisplay");
+
+const searchCustomer =
+    document.getElementById("searchCustomer");
+
+const customerDropdown =
+    document.getElementById("customerDropdown");
+
+const clearCustomer =
+    document.getElementById("clearCustomer");
 
 const customerInput =
     document.getElementById("customer");
@@ -3161,116 +3265,112 @@ onValue(
 
 
 /* =========================================================
-   LOAD CUSTOMER
+   LOAD CUSTOMER DARI FIREBASE + AUTOCOMPLETE
+   Sumber: customer/{FIREBASE_KEY}
 ========================================================= */
+const customerRef = ref(db, "customer");
 
-const customerRef =
-    ref(
-        db,
-        "customer"
-    );
+function renderCustomerDropdown(keyword=""){
+    if(!customerDropdown) return;
 
+    const term = String(keyword || "").trim().toLowerCase();
+    const entries = Object.entries(daftarCustomer || {});
+
+    const filtered = entries.filter(function([id, data]){
+        const c = data || {};
+        const searchable = [
+            id, c.id, c.nik, c.nama, c.hp, c.nohp, c.telepon, c.alamatktp
+        ].map(value => String(value ?? "").toLowerCase()).join(" ");
+        return !term || searchable.includes(term);
+    }).slice(0, 50);
+
+    if(!entries.length){
+        customerDropdown.innerHTML = '<div class="customer-empty">Data customer belum tersedia.</div>';
+    }else if(!filtered.length){
+        customerDropdown.innerHTML = '<div class="customer-empty">Customer tidak ditemukan. Periksa kata kunci pencarian.</div>';
+    }else{
+        customerDropdown.innerHTML = "";
+        filtered.forEach(function([id, data]){
+            const c = data || {};
+            const nama = String(c.nama || "Tanpa Nama");
+            const nik = String(c.nik || id);
+            const hp = String(c.hp || c.nohp || c.telepon || "");
+            const option = document.createElement("div");
+            option.className = "customer-option";
+            option.innerHTML = `
+                <div class="customer-option-name"></div>
+                <div class="customer-option-detail"></div>
+            `;
+            option.querySelector(".customer-option-name").textContent = nama;
+            option.querySelector(".customer-option-detail").textContent =
+                "ID: " + id + " | NIK: " + nik + (hp ? " | HP: " + hp : "");
+            option.addEventListener("click", function(){
+                pilihCustomer(id);
+            });
+            customerDropdown.appendChild(option);
+        });
+    }
+
+    customerDropdown.classList.add("show");
+}
+
+function pilihCustomer(id){
+    const data = daftarCustomer[id];
+    if(!data) return;
+
+    idCustomerInput.value = id;
+    idCustomerDisplay.value = id;
+    customerInput.value = data.nama || "";
+    searchCustomer.value = (data.nama || "Tanpa Nama") + " (" + id + ")";
+    customerDropdown.classList.remove("show");
+}
 
 onValue(
     customerRef,
     function(snapshot){
+        daftarCustomer = snapshot.val() || {};
+        searchCustomer.placeholder = Object.keys(daftarCustomer).length
+            ? "Ketik nama, ID, NIK, atau nomor HP customer..."
+            : "Data customer belum tersedia";
 
-        const data =
-            snapshot.val();
-
-        daftarCustomer =
-            data || {};
-
-
-        idCustomerInput.innerHTML = `
-            <option value="">
-                -- Pilih ID Customer --
-            </option>
-        `;
-
-
-        if(!data){
-
-            idCustomerInput.innerHTML += `
-                <option value="" disabled>
-                    Data customer belum tersedia
-                </option>
-            `;
-
-            return;
+        /* Jika customer terpilih dan data Firebase berubah, perbarui nama. */
+        const selectedId = idCustomerInput.value;
+        if(selectedId && daftarCustomer[selectedId]){
+            pilihCustomer(selectedId);
         }
-
-
-        Object.entries(data)
-        .forEach(
-            function([id,customer]){
-
-                const option =
-                    document.createElement(
-                        "option"
-                    );
-
-                option.value=id;
-
-                option.textContent =
-                    (
-                        customer.nik ||
-                        id
-                    )
-                    +
-                    " - "
-                    +
-                    (
-                        customer.nama ||
-                        "Tanpa Nama"
-                    );
-
-                idCustomerInput.appendChild(
-                    option
-                );
-
-            }
-        );
-
     },
     function(error){
-
-        console.error(
-            "Error Customer:",
-            error
-        );
-
+        console.error("Error Customer:", error);
+        searchCustomer.placeholder = "Gagal memuat data customer";
     }
 );
 
+searchCustomer.addEventListener("focus", function(){
+    renderCustomerDropdown(this.value && !idCustomerInput.value ? this.value : "");
+});
 
-/* =========================================================
-   CUSTOMER CHANGE
-========================================================= */
+searchCustomer.addEventListener("input", function(){
+    /* Ketika pengguna mengubah teks, pilihan sebelumnya harus dipilih ulang. */
+    idCustomerInput.value = "";
+    idCustomerDisplay.value = "";
+    customerInput.value = "";
+    renderCustomerDropdown(this.value);
+});
 
-idCustomerInput.addEventListener(
-    "change",
-    function(){
+clearCustomer.addEventListener("click", function(){
+    searchCustomer.value = "";
+    idCustomerInput.value = "";
+    idCustomerDisplay.value = "";
+    customerInput.value = "";
+    customerDropdown.classList.remove("show");
+    searchCustomer.focus();
+});
 
-        const id =
-            this.value;
-
-        if(!id){
-
-            customerInput.value="";
-
-            return;
-        }
-
-
-        const dataCustomer =
-            daftarCustomer[id];
-
-        customerInput.value =
-            dataCustomer?.nama || "";
-
+document.addEventListener("click", function(event){
+    if(!event.target.closest(".customer-search-wrapper")){
+        customerDropdown.classList.remove("show");
     }
-);
+});
 
 
 /* =========================================================
